@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Video Project Intake</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;600;700;800;900&family=Martian+Mono:wght@300;400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --void:    #0B0C09;
+    --void-2:  #101209;
+    --panel:   rgba(20, 22, 16, 0.78);
+    --panel-2: rgba(28, 31, 22, 0.55);
+    --lime:    #CBF63D;
+    --lime-dk: #A6CE2A;
+    --lime-gl: rgba(203, 246, 61, 0.5);
+    --cream:   #ECEBE0;
+    --mut:     #8C9181;
+    --mut-2:   #5E6356;
+    --line:    rgba(236, 235, 224, 0.12);
+    --line-2:  rgba(236, 235, 224, 0.07);
+    --field:   rgba(236, 235, 224, 0.045);
+    --display: 'Archivo', sans-serif;
+    --mono:    'Martian Mono', ui-monospace, monospace;
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  html, body { background: var(--void); }
+  body {
+    font-family: var(--display);
+    color: var(--cream);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  /* ---------- TOPOGRAPHIC CANVAS ---------- */
+  #topo {
+    position: fixed; inset: 0;
+    width: 100%; height: 100%;
+    z-index: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse 70% 55% at 50% 0%,  rgba(203,246,61,.07), transparent 70%),
+      radial-gradient(ellipse 90% 70% at 50% 110%, rgba(203,246,61,.05), transparent 70%),
+      var(--void);
+  }
+  /* vignette + grain over the canvas */
+  .atmos {
+    position: fixed; inset: 0; z-index: 1; pointer-events: none;
+    background: radial-gradient(ellipse 120% 90% at 50% 40%, transparent 55%, rgba(0,0,0,.62) 100%);
+  }
+  .cursor-glow {
+    position: fixed; width: 460px; height: 460px;
+    margin: -230px 0 0 -230px; z-index: 1; pointer-events: none;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(203,246,61,.10), transparent 65%);
+    mix-blend-mode: screen; opacity: 0;
+    transition: opacity .4s ease;
+  }
+
+  .wrap {
+    position: relative; z-index: 2;
+    max-width: 820px; margin: 0 auto;
+    padding: 0 24px 110px;
+  }
+
+  /* ---------- TELEMETRY BAR (fixed top) ---------- */
+  .telemetry {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 30;
+    display: flex; align-items: center; gap: 14px;
+    padding: 11px 22px;
+    background: rgba(11,12,9,.82);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--line-2);
+    font-family: var(--mono);
+  }
+  .telemetry .tag {
+    font-size: .62rem; letter-spacing: .22em; color: var(--lime);
+    white-space: nowrap; font-weight: 500;
+  }
+  .meter {
+    flex: 1; height: 4px; border-radius: 4px;
+    background: rgba(236,235,224,.08); overflow: hidden;
+  }
+  .meter span {
+    display: block; height: 100%; width: 0%;
+    background: linear-gradient(90deg, var(--lime-dk), var(--lime));
+    box-shadow: 0 0 12px var(--lime-gl);
+    transition: width .5s cubic-bezier(.4,0,.2,1);
+  }
+  .telemetry .pct {
+    font-size: .62rem; letter-spacing: .14em; color: var(--mut);
+    white-space: nowrap;
+  }
+  .telemetry .pct b { color: var(--cream); font-weight: 600; }
+
+  /* ---------- HEADER ---------- */
+  header { padding: 124px 0 46px; }
+  .kicker {
+    display: flex; align-items: center; gap: 12px;
+    font-family: var(--mono); font-size: .66rem;
+    letter-spacing: .26em; color: var(--lime);
+    text-transform: uppercase; margin-bottom: 26px;
+  }
+  .kicker::before {
+    content: ""; width: 30px; height: 1px; background: var(--lime);
+    box-shadow: 0 0 8px var(--lime-gl);
+  }
+  .kicker .dim { color: var(--mut-2); letter-spacing: .2em; }
+
+  header h1 {
+    font-family: var(--display); font-weight: 900;
+    font-size: clamp(2.7rem, 9.2vw, 5.4rem);
+    line-height: .96; letter-spacing: -.02em;
+    text-transform: uppercase;
+  }
+  header h1 .glow {
+    color: var(--lime);
+    text-shadow: 0 0 34px rgba(203,246,61,.45);
+  }
+  .lede {
+    margin-top: 24px; max-width: 480px;
+    color: var(--mut); font-size: 1.04rem; font-weight: 400;
+  }
+  .lede b { color: var(--cream); font-weight: 600; }
+  .by {
+    margin-top: 22px; font-family: var(--mono);
+    font-size: .68rem; letter-spacing: .12em; color: var(--mut-2);
+  }
+  .by .ln {
+    display: inline-block; width: 26px; height: 1px;
+    background: var(--mut-2); vertical-align: middle; margin-right: 10px;
+  }
+
+  /* ---------- DEMO BANNER ---------- */
+  .demo-banner {
+    display: none; margin: 4px 0 30px; padding: 13px 16px;
+    background: rgba(203,246,61,.06);
+    border: 1px dashed var(--lime-dk); border-radius: 12px;
+    font-family: var(--mono); font-size: .74rem; color: var(--lime-dk);
+    line-height: 1.7;
+  }
+
+  /* ---------- CARD ---------- */
+  .card {
+    position: relative;
+    background: var(--panel);
+    backdrop-filter: blur(7px);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 32px 30px 34px;
+    margin-bottom: 18px;
+    opacity: 0; transform: translateY(28px);
+    transition: opacity .7s ease, transform .7s cubic-bezier(.2,.7,.2,1), border-color .3s ease;
+  }
+  .card.in { opacity: 1; transform: none; }
+  .card::before {
+    content: ""; position: absolute; left: 0; top: 24px; bottom: 24px;
+    width: 2px; border-radius: 2px; background: var(--line);
+    transition: background .35s ease, box-shadow .35s ease;
+  }
+  .card.live::before { background: var(--lime); box-shadow: 0 0 14px var(--lime-gl); }
+  .card:hover { border-color: rgba(203,246,61,.28); }
+
+  .card-head {
+    display: flex; gap: 16px; align-items: flex-start;
+    margin-bottom: 26px;
+  }
+  .badge {
+    flex: none; width: 46px; height: 46px;
+    border: 1.5px solid var(--lime); border-radius: 11px;
+    display: grid; place-items: center;
+    font-family: var(--mono); font-weight: 600; font-size: 1.05rem;
+    color: var(--lime);
+    transition: background .35s ease, color .35s ease, box-shadow .35s ease;
+  }
+  .card.live .badge {
+    background: var(--lime); color: var(--void);
+    box-shadow: 0 0 22px -2px var(--lime-gl);
+  }
+  .card-head h2 {
+    font-family: var(--display); font-weight: 800;
+    font-size: 1.5rem; line-height: 1.12; letter-spacing: -.015em;
+    text-transform: uppercase;
+  }
+  .card-head .sub { font-size: .9rem; color: var(--mut); margin-top: 5px; font-weight: 400; }
+  .card-tag {
+    position: absolute; top: 24px; right: 26px;
+    font-family: var(--mono); font-size: .6rem;
+    letter-spacing: .16em; color: var(--mut-2);
+  }
+
+  /* ---------- FIELDS ---------- */
+  .field { margin-bottom: 22px; }
+  .field:last-child { margin-bottom: 0; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 560px) { .row { grid-template-columns: 1fr; } }
+
+  label.q {
+    display: block; font-weight: 700; font-size: .82rem;
+    letter-spacing: .04em; text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+  .req { color: var(--lime); }
+  .hint {
+    display: block; font-size: .85rem; color: var(--mut);
+    margin-bottom: 11px; font-weight: 400;
+  }
+
+  input[type=text], input[type=email], input[type=tel],
+  input[type=url], input[type=date], textarea, select {
+    width: 100%;
+    font-family: var(--display); font-size: .96rem; font-weight: 500;
+    color: var(--cream);
+    background: var(--field);
+    border: 1.5px solid var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    transition: border-color .18s, box-shadow .18s, background .18s;
+  }
+  textarea { resize: vertical; min-height: 84px; line-height: 1.55; }
+  input::placeholder, textarea::placeholder { color: var(--mut-2); font-weight: 400; }
+  input:focus, textarea:focus, select:focus {
+    outline: none; border-color: var(--lime);
+    background: rgba(203,246,61,.05);
+    box-shadow: 0 0 0 4px rgba(203,246,61,.12);
+  }
+  select {
+    appearance: none; cursor: pointer; padding-right: 38px;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='14' fill='none' stroke='%23CBF63D' stroke-width='2'><path d='M2 4l5 5 5-5'/></svg>");
+    background-repeat: no-repeat; background-position: right 14px center;
+  }
+  input[type=date]::-webkit-calendar-picker-indicator { filter: invert(.8) sepia(1) saturate(3) hue-rotate(30deg); cursor: pointer; }
+
+  /* ---------- CHIPS ---------- */
+  .chips { display: flex; flex-wrap: wrap; gap: 9px; }
+  .chip {
+    position: relative; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 9px;
+    font-size: .88rem; font-weight: 500;
+    padding: 9px 15px;
+    background: var(--field);
+    border: 1.5px solid var(--line);
+    border-radius: 100px;
+    color: var(--cream);
+    transition: all .15s ease;
+    user-select: none;
+  }
+  .chip input { position: absolute; opacity: 0; pointer-events: none; }
+  .chip .dot {
+    width: 14px; height: 14px; border-radius: 50%;
+    border: 1.5px solid var(--mut-2); flex: none;
+    display: grid; place-items: center;
+    transition: all .15s ease;
+  }
+  .chip.box .dot { border-radius: 4px; }
+  .chip .dot::after {
+    content: ""; width: 6px; height: 6px; border-radius: 50%;
+    background: var(--void); transform: scale(0);
+    transition: transform .15s cubic-bezier(.3,1.4,.5,1);
+  }
+  .chip.box .dot::after { border-radius: 1px; }
+  .chip:hover { border-color: var(--mut); }
+  .chip:has(input:checked) {
+    background: var(--lime); border-color: var(--lime); color: var(--void);
+    font-weight: 600;
+    box-shadow: 0 0 22px -6px var(--lime-gl);
+    transform: translateY(-1px);
+  }
+  .chip:has(input:checked) .dot { border-color: var(--void); background: var(--void); }
+  .chip:has(input:checked) .dot::after { transform: scale(1); background: var(--lime); }
+  .chip:has(input:focus-visible) { box-shadow: 0 0 0 4px rgba(203,246,61,.22); }
+  .chip-note { font-size: .8rem; color: var(--mut-2); margin-top: 9px; }
+
+  /* ---------- CALLOUT ---------- */
+  .callout {
+    background: var(--panel-2);
+    border: 1px solid var(--line-2);
+    border-left: 2px solid var(--lime);
+    border-radius: 10px; padding: 14px 16px;
+    font-size: .86rem; color: var(--mut); line-height: 1.65;
+  }
+  .callout strong { color: var(--cream); font-weight: 600; }
+
+  /* ---------- AGREEMENT ---------- */
+  .agreement-list { list-style: none; margin: 2px 0 20px; }
+  .agreement-list li {
+    position: relative; padding: 11px 0 11px 32px;
+    font-size: .9rem; color: var(--mut); line-height: 1.6;
+    border-bottom: 1px solid var(--line-2);
+  }
+  .agreement-list li:last-child { border-bottom: none; }
+  .agreement-list li strong { color: var(--cream); font-weight: 600; }
+  .agreement-list li::before {
+    content: ""; position: absolute; left: 0; top: 14px;
+    width: 16px; height: 16px; border-radius: 4px;
+    border: 1.5px solid var(--lime);
+    background:
+      url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10' fill='none' stroke='%23CBF63D' stroke-width='2.4'><path d='M1 5l3 3 5-7'/></svg>") center / 10px no-repeat;
+  }
+  .agree-confirm {
+    display: flex; gap: 12px; align-items: flex-start;
+    padding: 14px 16px;
+    background: rgba(203,246,61,.05);
+    border: 1.5px solid rgba(203,246,61,.3);
+    border-radius: 10px; cursor: pointer;
+    font-size: .9rem; font-weight: 500;
+  }
+  .agree-confirm input { margin-top: 1px; width: 17px; height: 17px; accent-color: var(--lime); flex: none; }
+
+  /* ---------- SUBMIT ---------- */
+  .submit-row { text-align: center; margin-top: 34px; }
+  button.send {
+    position: relative; overflow: hidden;
+    font-family: var(--display); font-size: .92rem; font-weight: 800;
+    letter-spacing: .08em; text-transform: uppercase;
+    color: var(--void);
+    background: var(--lime);
+    border: none; border-radius: 100px;
+    padding: 17px 46px; cursor: pointer;
+    box-shadow: 0 0 32px -6px var(--lime-gl);
+    transition: transform .14s ease, box-shadow .2s ease;
+  }
+  button.send span { position: relative; z-index: 1; }
+  button.send::after {
+    content: ""; position: absolute; inset: 0;
+    background: var(--cream); transform: translateX(-101%);
+    transition: transform .35s cubic-bezier(.5,0,.2,1);
+  }
+  button.send:hover { transform: translateY(-2px); box-shadow: 0 0 44px -4px var(--lime-gl); }
+  button.send:hover::after { transform: translateX(0); }
+  button.send:active { transform: translateY(0); }
+  button.send:disabled { background: var(--mut-2); color: var(--mut); box-shadow: none; cursor: wait; }
+  button.send:disabled::after { display: none; }
+  .submit-note {
+    font-family: var(--mono); font-size: .68rem; letter-spacing: .1em;
+    color: var(--mut-2); margin-top: 16px;
+  }
+  .err-msg {
+    display: none; margin-top: 12px; font-size: .85rem;
+    color: #E8654A; font-weight: 500;
+  }
+
+  footer {
+    text-align: center; margin-top: 46px;
+    font-family: var(--mono); font-size: .64rem;
+    letter-spacing: .14em; color: var(--mut-2);
+  }
+  footer b { color: var(--lime-dk); font-weight: 500; }
+
+  /* ---------- SUCCESS ---------- */
+  .success {
+    display: none; text-align: center;
+    background: var(--panel); backdrop-filter: blur(7px);
+    border: 1px solid var(--line); border-radius: 18px;
+    padding: 62px 32px;
+  }
+  .success .ring {
+    width: 78px; height: 78px; margin: 0 auto 24px;
+    border: 2px solid var(--lime); border-radius: 50%;
+    display: grid; place-items: center;
+    color: var(--lime); font-size: 2rem;
+    box-shadow: 0 0 40px -6px var(--lime-gl);
+    animation: pop .5s cubic-bezier(.3,1.5,.5,1);
+  }
+  @keyframes pop { 0%{transform:scale(0)} 100%{transform:scale(1)} }
+  .success .s-kicker {
+    font-family: var(--mono); font-size: .66rem; letter-spacing: .26em;
+    color: var(--lime); margin-bottom: 12px;
+  }
+  .success h2 {
+    font-family: var(--display); font-weight: 900;
+    font-size: 2rem; text-transform: uppercase; letter-spacing: -.01em;
+    margin-bottom: 10px;
+  }
+  .success p { color: var(--mut); max-width: 400px; margin: 0 auto 24px; font-weight: 400; }
+  .success button {
+    font-family: var(--mono); font-size: .72rem; font-weight: 500;
+    letter-spacing: .1em; text-transform: uppercase;
+    color: var(--lime); background: none;
+    border: 1.5px solid var(--lime); border-radius: 100px;
+    padding: 12px 26px; cursor: pointer;
+    transition: background .2s, color .2s;
+  }
+  .success button:hover { background: var(--lime); color: var(--void); }
+
+  @media (max-width: 560px) {
+    .card { padding: 26px 20px 28px; }
+    header { padding: 116px 0 38px; }
+    .card-tag { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="topo"></canvas>
+<div class="atmos"></div>
+<div class="cursor-glow" id="glow"></div>
+
+<!-- ===== TELEMETRY BAR ===== -->
+<div class="telemetry">
+  <span class="tag">◆ INTAKE BRIEF</span>
+  <div class="meter"><span id="meterFill"></span></div>
+  <span class="pct"><b id="pctNum">0</b>% &nbsp;·&nbsp; <span id="pctState">STANDBY</span></span>
+</div>
+
+<div class="wrap">
+
+  <header>
+    <div class="kicker">Video Project Intake <span class="dim">/ FORM&nbsp;2026</span></div>
+    <h1>Let's <span class="glow">map&nbsp;out</span><br>your video.</h1>
+    <p class="lede">
+      Fill this out so I understand exactly what you need. <b>No editing
+      experience required</b> — just answer honestly, and skip anything
+      you're unsure about. We'll figure it out as a team.
+    </p>
+    <p class="by"><span class="ln"></span>From your friendly video editor</p>
+  </header>
+
+  <div class="demo-banner" id="demoBanner">
+    ▸ EDITOR NOTE: This form isn't connected to your Google Sheet yet.
+    Add your script link in index.html → CONFIG (see README, Step 2).
+    Submissions won't be saved until then.
+  </div>
+
+  <form id="intakeForm" novalidate>
+
+    <!-- ===== 1 · PROJECT BASICS ===== -->
+    <section class="card">
+      <span class="card-tag">.01 / .07</span>
+      <div class="card-head">
+        <span class="badge">01</span>
+        <div>
+          <h2>Project Basics</h2>
+          <p class="sub">First, the quick details so I know who I'm working with.</p>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label class="q">Your name <span class="req">*</span></label>
+          <input type="text" name="Client name" placeholder="e.g. Maria Santos" required />
+        </div>
+        <div class="field">
+          <label class="q">Best way to reach you <span class="req">*</span></label>
+          <input type="text" name="Contact" placeholder="Email, phone, or FB/IG handle" required />
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="q">What kind of video is this?</label>
+        <span class="hint">Pick the closest one — it helps me set the right pace and style.</span>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="Video type" value="School project"><span class="dot"></span>School project</label>
+          <label class="chip"><input type="radio" name="Video type" value="Vlog"><span class="dot"></span>Vlog</label>
+          <label class="chip"><input type="radio" name="Video type" value="Org / club promo"><span class="dot"></span>Org / club promo</label>
+          <label class="chip"><input type="radio" name="Video type" value="Event recap"><span class="dot"></span>Event recap</label>
+          <label class="chip"><input type="radio" name="Video type" value="Reels / short content"><span class="dot"></span>Reels / short content</label>
+          <label class="chip"><input type="radio" name="Video type" value="Other"><span class="dot"></span>Something else</label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="q">Where will it be posted or shown?</label>
+        <span class="hint">Choose all that apply — this decides the video size and format.</span>
+        <div class="chips">
+          <label class="chip box"><input type="checkbox" name="Where posted" value="TikTok"><span class="dot"></span>TikTok</label>
+          <label class="chip box"><input type="checkbox" name="Where posted" value="YouTube"><span class="dot"></span>YouTube</label>
+          <label class="chip box"><input type="checkbox" name="Where posted" value="Instagram / FB Reels"><span class="dot"></span>Instagram / FB Reels</label>
+          <label class="chip box"><input type="checkbox" name="Where posted" value="Class submission"><span class="dot"></span>Class submission</label>
+          <label class="chip box"><input type="checkbox" name="Where posted" value="Other"><span class="dot"></span>Other</label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 2 · GOALS & VISION ===== -->
+    <section class="card">
+      <span class="card-tag">.02 / .07</span>
+      <div class="card-head">
+        <span class="badge">02</span>
+        <div>
+          <h2>Goals &amp; Vision</h2>
+          <p class="sub">The "why" behind the video. Even one sentence is fine.</p>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="q">What is this video for?</label>
+        <span class="hint">e.g. "A 2-minute documentary for my Filipino class" or "To promote our org's recruitment week."</span>
+        <textarea name="Purpose" placeholder="Tell me the story in your own words..."></textarea>
+      </div>
+
+      <div class="field">
+        <label class="q">If the video could do just ONE thing well, what would it be?</label>
+        <span class="hint">Your most important goal — e.g. "Make people laugh," "Get a high grade," "Get more sign-ups."</span>
+        <input type="text" name="Most important outcome" placeholder="The one outcome that matters most" />
+      </div>
+    </section>
+
+    <!-- ===== 3 · VISUAL STYLE ===== -->
+    <section class="card">
+      <span class="card-tag">.03 / .07</span>
+      <div class="card-head">
+        <span class="badge">03</span>
+        <div>
+          <h2>Visual Style</h2>
+          <p class="sub">How it should look and feel. No design knowledge needed.</p>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="q">What overall vibe are you going for?</label>
+        <span class="hint">"Vibe" just means the mood. Pick one or two.</span>
+        <div class="chips">
+          <label class="chip box"><input type="checkbox" name="Vibe" value="Fun & energetic"><span class="dot"></span>Fun &amp; energetic</label>
+          <label class="chip box"><input type="checkbox" name="Vibe" value="Calm & serious"><span class="dot"></span>Calm &amp; serious</label>
+          <label class="chip box"><input type="checkbox" name="Vibe" value="Cinematic & dramatic"><span class="dot"></span>Cinematic &amp; dramatic</label>
+          <label class="chip box"><input type="checkbox" name="Vibe" value="Clean & minimal"><span class="dot"></span>Clean &amp; minimal</label>
+          <label class="chip box"><input type="checkbox" name="Vibe" value="Cute & playful"><span class="dot"></span>Cute &amp; playful</label>
+        </div>
+        <p class="chip-note">Cinematic = movie-like, with smooth shots and moody color.</p>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label class="q">Any color preferences?</label>
+          <span class="hint">Colors to use — or avoid. "Not sure" is okay.</span>
+          <input type="text" name="Color preferences" placeholder="e.g. school colors: maroon & gold" />
+        </div>
+        <div class="field">
+          <label class="q">Logos or specific fonts?</label>
+          <span class="hint">If you have a logo/font file, just mention it — send it later.</span>
+          <input type="text" name="Fonts / logos" placeholder="e.g. Org logo + the font from our poster" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="q">Reference links — videos with a style you like</label>
+        <span class="hint">Paste 1–2 links (TikTok, YouTube, IG). The fastest way to show me the look you want.</span>
+        <input type="url" name="Reference link 1" placeholder="Reference link 1" style="margin-bottom:10px" />
+        <input type="url" name="Reference link 2" placeholder="Reference link 2 (optional)" />
+      </div>
+    </section>
+
+    <!-- ===== 4 · CONTENT & ASSETS ===== -->
+    <section class="card">
+      <span class="card-tag">.04 / .07</span>
+      <div class="card-head">
+        <span class="badge">04</span>
+        <div>
+          <h2>Content &amp; Assets</h2>
+          <p class="sub">"Assets" = the raw materials for your video (clips, photos, music).</p>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="q">What will YOU provide?</label>
+        <span class="hint">Tick what you already have or can get. No worries if it's just a little.</span>
+        <div class="chips">
+          <label class="chip box"><input type="checkbox" name="Client provides" value="Video clips"><span class="dot"></span>Video clips</label>
+          <label class="chip box"><input type="checkbox" name="Client provides" value="Photos"><span class="dot"></span>Photos</label>
+          <label class="chip box"><input type="checkbox" name="Client provides" value="Music / audio"><span class="dot"></span>Music / audio</label>
+          <label class="chip box"><input type="checkbox" name="Client provides" value="Logos / graphics"><span class="dot"></span>Logos / graphics</label>
+          <label class="chip box"><input type="checkbox" name="Client provides" value="Script / captions"><span class="dot"></span>Script / captions</label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="q">What should I source or create for you?</label>
+        <span class="hint">"Source" = find for you. Tick anything you'd like me to handle.</span>
+        <div class="chips">
+          <label class="chip box"><input type="checkbox" name="Editor sources" value="Background music"><span class="dot"></span>Background music</label>
+          <label class="chip box"><input type="checkbox" name="Editor sources" value="Stock footage / photos"><span class="dot"></span>Stock footage / photos</label>
+          <label class="chip box"><input type="checkbox" name="Editor sources" value="Text / titles & captions"><span class="dot"></span>Text &amp; captions</label>
+          <label class="chip box"><input type="checkbox" name="Editor sources" value="Graphics / simple animation"><span class="dot"></span>Graphics / animation</label>
+          <label class="chip box"><input type="checkbox" name="Editor sources" value="Sound effects"><span class="dot"></span>Sound effects</label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="q">How long should the final video be?</label>
+        <span class="hint">A rough idea is fine.</span>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="Video length" value="Under 30 sec"><span class="dot"></span>Under 30s</label>
+          <label class="chip"><input type="radio" name="Video length" value="30–60 sec"><span class="dot"></span>30–60s</label>
+          <label class="chip"><input type="radio" name="Video length" value="1–3 min"><span class="dot"></span>1–3 min</label>
+          <label class="chip"><input type="radio" name="Video length" value="3–5 min"><span class="dot"></span>3–5 min</label>
+          <label class="chip"><input type="radio" name="Video length" value="5 min+"><span class="dot"></span>5 min+</label>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="q">Video shape (aspect ratio)</label>
+        <span class="hint">"Aspect ratio" is just the shape of the screen. Pick where it'll mostly be watched.</span>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="Aspect ratio" value="Vertical 9:16"><span class="dot"></span>Vertical — TikTok / Reels</label>
+          <label class="chip"><input type="radio" name="Aspect ratio" value="Square 1:1"><span class="dot"></span>Square — feed posts</label>
+          <label class="chip"><input type="radio" name="Aspect ratio" value="Horizontal 16:9"><span class="dot"></span>Wide — YouTube / class</label>
+          <label class="chip"><input type="radio" name="Aspect ratio" value="Not sure"><span class="dot"></span>Not sure</label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 5 · DEADLINES & REVISIONS ===== -->
+    <section class="card">
+      <span class="card-tag">.05 / .07</span>
+      <div class="card-head">
+        <span class="badge">05</span>
+        <div>
+          <h2>Deadlines &amp; Revisions</h2>
+          <p class="sub">When you need it, and how many rounds of changes are included.</p>
+        </div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label class="q">First draft by</label>
+          <span class="hint">A "draft" is an early version for you to review.</span>
+          <input type="date" name="First draft date" />
+        </div>
+        <div class="field">
+          <label class="q">Final video needed by <span class="req">*</span></label>
+          <span class="hint">Your hard deadline — e.g. submission day.</span>
+          <input type="date" name="Final delivery date" required />
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="q">How many rounds of revisions?</label>
+        <span class="hint">A "revision round" = one batch of changes after a draft. 2 rounds suits most student projects.</span>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="Revision rounds" value="1 round"><span class="dot"></span>1 round</label>
+          <label class="chip"><input type="radio" name="Revision rounds" value="2 rounds"><span class="dot"></span>2 rounds</label>
+          <label class="chip"><input type="radio" name="Revision rounds" value="3 rounds"><span class="dot"></span>3 rounds</label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 6 · BUDGET ===== -->
+    <section class="card">
+      <span class="card-tag">.06 / .07</span>
+      <div class="card-head">
+        <span class="badge">06</span>
+        <div>
+          <h2>Budget</h2>
+          <p class="sub">An honest range helps me suggest the best fit for you.</p>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="q">What budget range works for you? (PHP)</label>
+        <span class="hint">No pressure — even a rough range is helpful. We can adjust scope to fit.</span>
+        <div class="chips">
+          <label class="chip"><input type="radio" name="Budget range" value="Below ₱500"><span class="dot"></span>Below ₱500</label>
+          <label class="chip"><input type="radio" name="Budget range" value="₱500 – ₱1,000"><span class="dot"></span>₱500 – ₱1,000</label>
+          <label class="chip"><input type="radio" name="Budget range" value="₱1,000 – ₱2,500"><span class="dot"></span>₱1,000 – ₱2,500</label>
+          <label class="chip"><input type="radio" name="Budget range" value="₱2,500 – ₱5,000"><span class="dot"></span>₱2,500 – ₱5,000</label>
+          <label class="chip"><input type="radio" name="Budget range" value="₱5,000+"><span class="dot"></span>₱5,000+</label>
+          <label class="chip"><input type="radio" name="Budget range" value="Not sure — let's discuss"><span class="dot"></span>Not sure — let's discuss</label>
+        </div>
+      </div>
+
+      <div class="callout">
+        <strong>How budget works:</strong> the final price depends on the
+        <strong>scope</strong> — how long the video is, how much footage I sort
+        through, the number of graphics or animations, and how many revision
+        rounds you choose. A short, simple edit costs less than a long,
+        effects-heavy one. I'll always confirm a final price with you before we
+        start — no surprises.
+      </div>
+    </section>
+
+    <!-- ===== 7 · MINI AGREEMENT ===== -->
+    <section class="card">
+      <span class="card-tag">.07 / .07</span>
+      <div class="card-head">
+        <span class="badge">07</span>
+        <div>
+          <h2>Mini Agreement</h2>
+          <p class="sub">A short, plain-language summary so we're both on the same page.</p>
+        </div>
+      </div>
+
+      <ul class="agreement-list">
+        <li><strong>Deliverables:</strong> I'll deliver one final edited video in the agreed length and format, exported ready to post or submit.</li>
+        <li><strong>Revisions:</strong> Your price includes the revision rounds chosen above. Extra changes after that may have a small added fee, agreed first.</li>
+        <li><strong>Payment:</strong> A 50% downpayment confirms your slot; the remaining 50% is due before I send the final file. Terms can be adjusted by mutual agreement.</li>
+        <li><strong>Working together:</strong> Clear, timely replies and complete assets keep us on schedule. If a deadline shifts, just tell me early and we'll adjust kindly.</li>
+      </ul>
+
+      <label class="agree-confirm">
+        <input type="checkbox" name="Agreement accepted" value="Yes — agreed" required />
+        <span>I've read the points above and I'm happy to proceed on these terms.</span>
+      </label>
+
+      <div class="row" style="margin-top:20px">
+        <div class="field" style="margin-bottom:0">
+          <label class="q">Your name (sign-off)</label>
+          <input type="text" name="Signature" placeholder="Type your full name" />
+        </div>
+        <div class="field" style="margin-bottom:0">
+          <label class="q">Date</label>
+          <input type="date" name="Sign-off date" />
+        </div>
+      </div>
+    </section>
+
+    <div class="submit-row">
+      <button type="submit" class="send" id="sendBtn"><span>Send My Project Brief →</span></button>
+      <p class="submit-note">I'LL REVIEW &amp; REPLY WITHIN 1–2 DAYS · SALAMAT</p>
+      <p class="err-msg" id="errMsg">Something went wrong. Please check the highlighted fields and try again.</p>
+    </div>
+  </form>
+
+  <!-- ===== SUCCESS ===== -->
+  <div class="success" id="successCard">
+    <div class="ring">✓</div>
+    <p class="s-kicker">BRIEF RECEIVED</p>
+    <h2>Got it — thank you!</h2>
+    <p>Your project brief has been sent. I'll look it over and get back to you
+       within 1–2 days to confirm the details and price. Excited to work with you!</p>
+    <button type="button" id="resetBtn">Submit another project</button>
+  </div>
+
+  <footer>MADE FOR STUDENT CREATORS · <b>FREELANCE VIDEO EDIT STUDIO</b> · PH 2026</footer>
+
+</div>
+
+<script>
+  /* =========================================================
+     CONFIG — your Google Apps Script Web App URL.
+     ========================================================= */
+  const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbz1KqCjl0tu8aEPz-XW7CJf7U1ecGEbGdaM1OYnXMELsxfgvwfrErb7eOxznKFTdRNB/exec";
+
+  /* ============ INTERACTIVE TOPOGRAPHIC BACKGROUND ============ */
+  (function () {
+    const cv = document.getElementById('topo');
+    const ctx = cv.getContext('2d');
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let W, H, DPR, cell, cols, rows, field, levels;
+    const m = { x: -9999, y: -9999, tx: -9999, ty: -9999 };
+
+    // marching-squares edge table (corners TL=8 TR=4 BR=2 BL=1)
+    const TBL = {
+      1:[[3,2]], 2:[[2,1]], 3:[[3,1]], 4:[[0,1]], 5:[[0,3],[2,1]],
+      6:[[0,2]], 7:[[0,3]], 8:[[0,3]], 9:[[0,2]], 10:[[0,1],[2,3]],
+      11:[[0,1]], 12:[[3,1]], 13:[[2,1]], 14:[[3,2]]
+    };
+
+    function setup() {
+      W = window.innerWidth; H = window.innerHeight;
+      DPR = Math.min(window.devicePixelRatio || 1, 2);
+      cv.width = W * DPR; cv.height = H * DPR;
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      cell = W < 640 ? 40 : 30;
+      levels = W < 640 ? 12 : 16;
+      cols = Math.ceil(W / cell) + 2;
+      rows = Math.ceil(H / cell) + 2;
+      field = new Float32Array(cols * rows);
+    }
+
+    // cheap layered pseudo-noise
+    function terrain(i, j, t, sc) {
+      return Math.sin(i * 0.34 + t) * 0.62
+           + Math.sin(j * 0.40 - t * 0.8) * 0.52
+           + Math.sin((i + j) * 0.24 + t * 0.5) * 0.5
+           + Math.sin((i - j) * 0.30 - t * 0.62 + sc) * 0.42;
+    }
+
+    function buildField(t) {
+      const sc = window.scrollY * 0.0016;
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          let v = terrain(i, j, t, sc);
+          if (m.x > -999) {
+            const dx = i * cell - m.x, dy = j * cell - m.y;
+            v += 3.6 * Math.exp(-(dx * dx + dy * dy) / 30000);
+          }
+          field[j * cols + i] = v;
+        }
+      }
+    }
+
+    function edgePt(e, x, y, a, b, c, d, thr) {
+      let t;
+      if (e === 0) { t = (thr - a) / (b - a); return [x + cell * clamp(t), y]; }
+      if (e === 1) { t = (thr - b) / (c - b); return [x + cell, y + cell * clamp(t)]; }
+      if (e === 2) { t = (thr - d) / (c - d); return [x + cell * clamp(t), y + cell]; }
+      t = (thr - a) / (d - a); return [x, y + cell * clamp(t)];
+    }
+    function clamp(t){ return !isFinite(t) ? .5 : t < 0 ? 0 : t > 1 ? 1 : t; }
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      ctx.lineJoin = 'round';
+      for (let l = 0; l < levels; l++) {
+        const thr = -2.0 + l * (6.6 / levels);
+        const isIndex = l % 4 === 0;
+        const high = l > levels - 5;            // dense rings near cursor
+        ctx.beginPath();
+        for (let j = 0; j < rows - 1; j++) {
+          for (let i = 0; i < cols - 1; i++) {
+            const a = field[j*cols+i],     b = field[j*cols+i+1],
+                  c = field[(j+1)*cols+i+1], d = field[(j+1)*cols+i];
+            let idx = 0;
+            if (a > thr) idx |= 8;
+            if (b > thr) idx |= 4;
+            if (c > thr) idx |= 2;
+            if (d > thr) idx |= 1;
+            const segs = TBL[idx];
+            if (!segs) continue;
+            const x = i * cell, y = j * cell;
+            for (let s = 0; s < segs.length; s++) {
+              const p1 = edgePt(segs[s][0], x, y, a, b, c, d, thr);
+              const p2 = edgePt(segs[s][1], x, y, a, b, c, d, thr);
+              ctx.moveTo(p1[0], p1[1]);
+              ctx.lineTo(p2[0], p2[1]);
+            }
+          }
+        }
+        let alpha = 0.055;
+        if (isIndex) alpha = 0.12;
+        if (high)    alpha = 0.20;
+        ctx.strokeStyle = 'rgba(203,246,61,' + alpha + ')';
+        ctx.lineWidth = isIndex || high ? 1.5 : 1;
+        ctx.stroke();
+      }
+    }
+
+    let raf;
+    function loop(now) {
+      const t = now * 0.00016;
+      m.x += (m.tx - m.x) * 0.07;
+      m.y += (m.ty - m.y) * 0.07;
+      buildField(t);
+      draw();
+      raf = requestAnimationFrame(loop);
+    }
+
+    setup();
+    if (reduce) {
+      buildField(0); draw();
+    } else {
+      raf = requestAnimationFrame(loop);
+      window.addEventListener('pointermove', e => {
+        m.tx = e.clientX; m.ty = e.clientY;
+        glow.style.transform = 'translate(' + e.clientX + 'px,' + e.clientY + 'px)';
+        glow.style.opacity = '1';
+      });
+    }
+    let rt;
+    window.addEventListener('resize', () => {
+      clearTimeout(rt);
+      rt = setTimeout(() => { setup(); if (reduce) { buildField(0); draw(); } }, 160);
+    });
+    const glow = document.getElementById('glow');
+  })();
+
+  /* ============ FORM LOGIC ============ */
+  const form    = document.getElementById('intakeForm');
+  const sendBtn = document.getElementById('sendBtn');
+  const errMsg  = document.getElementById('errMsg');
+  const success = document.getElementById('successCard');
+  const isConfigured = SCRIPT_URL && !SCRIPT_URL.includes('PASTE_YOUR');
+  if (!isConfigured) document.getElementById('demoBanner').style.display = 'block';
+
+  /* ---- scroll-reveal cards ---- */
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach(en => { if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); } });
+  }, { threshold: 0.12 });
+  document.querySelectorAll('.card').forEach(c => io.observe(c));
+
+  /* ---- live telemetry / progress ---- */
+  const fill = document.getElementById('meterFill');
+  const pctNum = document.getElementById('pctNum');
+  const pctState = document.getElementById('pctState');
+
+  function isAnswered(el) {
+    return (el.type === 'checkbox' || el.type === 'radio')
+      ? el.checked : !!(el.value && el.value.trim());
+  }
+  function updateProgress() {
+    const names = [...new Set([...form.querySelectorAll('[name]')].map(e => e.name))];
+    let done = 0;
+    names.forEach(n => {
+      const els = form.querySelectorAll('[name="' + CSS.escape(n) + '"]');
+      if ([...els].some(isAnswered)) done++;
+    });
+    const pct = Math.round(done / names.length * 100);
+    fill.style.width = pct + '%';
+    pctNum.textContent = pct;
+    pctState.textContent = pct === 0 ? 'STANDBY' : pct === 100 ? 'READY TO SEND' : 'IN PROGRESS';
+
+    document.querySelectorAll('.card').forEach(card => {
+      const any = [...card.querySelectorAll('[name]')].some(isAnswered);
+      card.classList.toggle('live', any);
+    });
+  }
+  form.addEventListener('input', updateProgress);
+  form.addEventListener('change', updateProgress);
+  updateProgress();
+
+  /* ---- submit ---- */
+  form.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    errMsg.style.display = 'none';
+    if (!form.checkValidity()) { form.reportValidity(); return; }
+
+    const fd = new FormData(form);
+    const payload = { "Submitted": new Date().toLocaleString('en-PH') };
+    for (const key of new Set([...fd.keys()])) {
+      payload[key] = fd.getAll(key).join(', ');
+    }
+
+    sendBtn.disabled = true;
+    sendBtn.querySelector('span').textContent = 'Sending...';
+
+    try {
+      if (isConfigured) {
+        await fetch(SCRIPT_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+      } else {
+        console.log('Intake submission (demo, not saved):', payload);
+        await new Promise(r => setTimeout(r, 600));
+      }
+      form.style.display = 'none';
+      document.getElementById('demoBanner').style.display = 'none';
+      success.style.display = 'block';
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      console.error(err);
+      errMsg.style.display = 'block';
+      sendBtn.disabled = false;
+      sendBtn.querySelector('span').textContent = 'Send My Project Brief →';
+    }
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', function () {
+    form.reset();
+    form.style.display = 'block';
+    success.style.display = 'none';
+    sendBtn.disabled = false;
+    sendBtn.querySelector('span').textContent = 'Send My Project Brief →';
+    updateProgress();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+</script>
+</body>
+</html>
